@@ -23,6 +23,7 @@ import { UI_COPY } from '../i18n/translations.ts';
 import { BakeryImage } from './MotionUI.tsx';
 import { StoreMap } from './StoreMap.tsx';
 import { auth } from '../lib/firebase.ts';
+import { apiFetch } from '../lib/api.ts';
 
 interface CartDrawerProps {
   open: boolean;
@@ -96,7 +97,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     setDistanceLoading(true);
     setDistanceNote(null);
     try {
-      const resp = await fetch('/api/maps/distance', {
+      const resp = await apiFetch('/api/maps/distance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
@@ -147,7 +148,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     if (!couponInput.trim()) return;
     setCouponMsg(null);
     try {
-      const resp = await fetch('/api/coupons/validate', {
+      const resp = await apiFetch('/api/coupons/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: couponInput.trim(), subtotalInr }),
@@ -192,7 +193,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const resp = await fetch('/api/orders', {
+      const resp = await apiFetch('/api/orders', {
         method: 'POST',
         headers,
         body: JSON.stringify({

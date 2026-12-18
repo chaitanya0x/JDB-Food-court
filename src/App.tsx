@@ -34,6 +34,7 @@ import { TrackOrderView } from './components/TrackOrderView.tsx';
 import { ProductDetailModal, parseVariants } from './components/ProductDetailModal.tsx';
 import { AboutOwnerView } from './components/AboutOwnerView.tsx';
 import { StoreMenuView, StorefrontHome } from './components/StorefrontHome.tsx';
+import { apiFetch } from './lib/api.ts';
 
 const AdminDashboard = React.lazy(() =>
   import('./components/AdminDashboard.tsx').then((m) => ({ default: m.AdminDashboard })),
@@ -94,7 +95,7 @@ export default function App() {
   const fetchBootstrap = useCallback(async () => {
     setLoadError(null);
     try {
-      const resp = await fetch('/api/bootstrap');
+      const resp = await apiFetch('/api/bootstrap');
       const json = (await resp.json()) as BootstrapPayload & { error?: string };
       if (!resp.ok) {
         setLoadError(json.error || 'Could not load bakery catalog.');

@@ -14,9 +14,12 @@ export const createPool = () => {
           connectionString: databaseUrl,
           max: 10,
           connectionTimeoutMillis: 15000,
-          ssl: databaseUrl.includes('sslmode=require')
-            ? { rejectUnauthorized: false }
-            : undefined,
+          ssl: databaseUrl.includes('sslmode=disable')
+            ? undefined
+            : databaseUrl.includes('sslmode=') ||
+                (!databaseUrl.includes('localhost') && !databaseUrl.includes('127.0.0.1'))
+              ? { rejectUnauthorized: false }
+              : undefined,
         }
       : {
           host: process.env['SQL_HOST'],

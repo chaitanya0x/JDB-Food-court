@@ -33,6 +33,7 @@ import { UI_COPY } from '../i18n/translations.ts';
 import { BakeryImage } from './MotionUI.tsx';
 import { StoreMap } from './StoreMap.tsx';
 import { parseVariants } from './ProductDetailModal.tsx';
+import { apiFetch } from '../lib/api.ts';
 
 interface StorefrontProps {
   data: BootstrapPayload;
@@ -189,7 +190,7 @@ export const StorefrontHome: React.FC<StorefrontProps> = ({
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRevStatus(null);
-    const resp = await fetch('/api/reviews', {
+    const resp = await apiFetch('/api/reviews', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -212,7 +213,7 @@ export const StorefrontHome: React.FC<StorefrontProps> = ({
   const handleEnquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setEnqFeedback(null);
-    const resp = await fetch('/api/enquiries', {
+    const resp = await apiFetch('/api/enquiries', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -238,7 +239,7 @@ export const StorefrontHome: React.FC<StorefrontProps> = ({
   const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setNewsMsg(null);
-    const resp = await fetch('/api/newsletter', {
+    const resp = await apiFetch('/api/newsletter', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: newsEmail }),

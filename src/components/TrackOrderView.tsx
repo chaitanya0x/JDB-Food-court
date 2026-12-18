@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, ChefHat, ClipboardCheck, PackageCheck, RefreshCw, Search, Truck } from 'lucide-react';
 import type { BusinessSettings, Lang, OrderRecord } from '../types.ts';
 import { UI_COPY } from '../i18n/translations.ts';
+import { apiFetch } from '../lib/api.ts';
 
 const STAGES = [
   { key: 'order_received', label: 'Order Received', icon: ClipboardCheck },
@@ -34,7 +35,7 @@ export const TrackOrderView: React.FC<{
       if (!silent) setLoading(true);
       setErrorMsg(null);
       try {
-        const resp = await fetch(
+        const resp = await apiFetch(
           `/api/orders/track?orderCode=${encodeURIComponent(orderCode.trim())}&phone=${encodeURIComponent(
             phone.trim(),
           )}`,

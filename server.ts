@@ -2,7 +2,6 @@ import express from 'express';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from './src/db/index.ts';
@@ -109,12 +108,53 @@ async function getActiveSettings() {
 export async function createApp() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use((_req, res, next) => {
+
+  const allowedOrigins = (process.env['ALLOWED_ORIGINS'] || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (process.env['APP_URL']) {
+    allowedOrigins.push(process.env['APP_URL'].trim().replace(/\/+$/, ''));
+  }
+
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      const isTrustedHost =
+        allowedOrigins.includes(origin) ||
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
+        /^https:\/\/[a-z0-9-]+\.(vercel\.app|run\.app)$/i.test(origin);
+      res.setHeader('Access-Control-Allow-Origin', isTrustedHost ? origin : '*');
+      res.setHeader('Vary', 'Origin');
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
     next();
   });
   app.use(express.json({ limit: '6mb' }));
+
+  app.get('/api/health', async (_req, res) => {
+    try {
+      await db.execute(sql`SELECT 1`);
+      res.json({ ok: true, service: 'jdb-bakery-api', db: 'connected', timestamp: new Date().toISOString() });
+    } catch (error) {
+      console.error('Health check DB error:', error);
+      res.status(503).json({
+        ok: false,
+        service: 'jdb-bakery-api',
+        db: 'unavailable',
+        error: 'Database connection failed. Check DATABASE_URL or SQL_* environment variables.',
+      });
+    }
+  });
 
   // Public bootstrap payload
   app.get('/api/bootstrap', async (_req, res) => {
@@ -1628,6 +1668,7 @@ export async function createApp() {
 
   if (!isVercel) {
     if (!isProd) {
+      const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: { middlewareMode: true },
         appType: 'spa',

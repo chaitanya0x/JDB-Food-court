@@ -4,6 +4,7 @@ import type { BusinessSettings, CustomCakeBooking, Lang } from '../types.ts';
 import { UI_COPY } from '../i18n/translations.ts';
 import { LayeredSvgStudio } from './LayeredSvgStudio.tsx';
 import { auth } from '../lib/firebase.ts';
+import { apiFetch } from '../lib/api.ts';
 
 export const CustomCakeView: React.FC<{
   settings: BusinessSettings;
@@ -62,7 +63,7 @@ export const CustomCakeView: React.FC<{
       if (user) {
         headers['Authorization'] = `Bearer ${await user.getIdToken()}`;
       }
-      const resp = await fetch('/api/custom-cakes', {
+      const resp = await apiFetch('/api/custom-cakes', {
         method: 'POST',
         headers,
         body: JSON.stringify({

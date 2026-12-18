@@ -11,6 +11,7 @@ import {
   Sparkles,
   Type,
 } from 'lucide-react';
+import { apiFetch } from '../lib/api.ts';
 
 interface SvgLayerItem {
   id: string;
@@ -217,7 +218,7 @@ export const LayeredSvgStudio: React.FC<{
     setGenerating(true);
     setAiNotice(null);
     try {
-      const resp = await fetch('/api/ai/svg-layers', {
+      const resp = await apiFetch('/api/ai/svg-layers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, mode }),

@@ -4,7 +4,14 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
-import { db } from './src/db/index.ts';
+import { db, isDatabaseConfigured } from './src/db/index.ts';
+import {
+  FALLBACK_CATEGORIES,
+  FALLBACK_PRODUCTS,
+  FALLBACK_PROMOTIONS,
+  FALLBACK_REVIEWS,
+  FALLBACK_SETTINGS,
+} from './src/db/fallbackCatalog.ts';
 import {
   businessSettings,
   categories,
@@ -34,14 +41,16 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const imageBetaAi = new GoogleGenAI({
-  apiKey: process.env['GEMINI_API_KEY'],
-  apiVersion: 'v1beta',
-  httpOptions: {
-    timeout: 300_000,
-    headers: { 'User-Agent': 'aistudio-build' },
-  },
-});
+function getImageBetaAi() {
+  return new GoogleGenAI({
+    apiKey: process.env['GEMINI_API_KEY'],
+    apiVersion: 'v1beta',
+    httpOptions: {
+      timeout: 300_000,
+      headers: { 'User-Agent': 'aistudio-build' },
+    },
+  });
+}
 
 function escapeHtml(raw: string | null | undefined): string {
   return String(raw ?? '')
@@ -100,9 +109,17 @@ function generateCode(prefix: string): string {
 }
 
 async function getActiveSettings() {
-  await ensureSeeded();
-  const rows = await db.select().from(businessSettings).limit(1);
-  return rows[0];
+  if (!isDatabaseConfigured()) {
+    return FALLBACK_SETTINGS;
+  }
+  try {
+    await ensureSeeded();
+    const rows = await db.select().from(businessSettings).limit(1);
+    return rows[0] ?? FALLBACK_SETTINGS;
+  } catch (err) {
+    console.warn('getActiveSettings DB fallback triggered:', err);
+    return FALLBACK_SETTINGS;
+  }
 }
 
 export async function createApp() {
@@ -142,6 +159,16 @@ export async function createApp() {
   app.use(express.json({ limit: '6mb' }));
 
   app.get('/api/health', async (_req, res) => {
+    if (!isDatabaseConfigured()) {
+      res.json({
+        ok: true,
+        service: 'jdb-bakery-api',
+        db: 'not_configured',
+        fallbackCatalogActive: true,
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
     try {
       await db.execute(sql`SELECT 1`);
       res.json({ ok: true, service: 'jdb-bakery-api', db: 'connected', timestamp: new Date().toISOString() });
@@ -158,6 +185,27 @@ export async function createApp() {
 
   // Public bootstrap payload
   app.get('/api/bootstrap', async (_req, res) => {
+    const integrations = {
+      whatsappCloudConfigured: Boolean(
+        process.env['WHATSAPP_CLOUD_API_TOKEN'] && process.env['WHATSAPP_PHONE_NUMBER_ID'],
+      ),
+      resendConfigured: Boolean(process.env['RESEND_API_KEY']),
+      mapsConfigured: Boolean(process.env['VITE_GOOGLE_MAPS_API_KEY']),
+    };
+
+    if (!isDatabaseConfigured()) {
+      res.json({
+        categories: FALLBACK_CATEGORIES,
+        products: FALLBACK_PRODUCTS,
+        promotions: FALLBACK_PROMOTIONS,
+        settings: FALLBACK_SETTINGS,
+        reviews: FALLBACK_REVIEWS,
+        integrations,
+        fallbackMode: true,
+      });
+      return;
+    }
+
     try {
       await ensureSeeded();
       const [catList, prodList, promoList, settingsList, reviewList] = await Promise.all([
@@ -172,19 +220,21 @@ export async function createApp() {
         categories: catList,
         products: prodList,
         promotions: promoList.filter((p) => p.isActive),
-        settings: settingsList[0],
+        settings: settingsList[0] ?? FALLBACK_SETTINGS,
         reviews: reviewList,
-        integrations: {
-          whatsappCloudConfigured: Boolean(
-            process.env['WHATSAPP_CLOUD_API_TOKEN'] && process.env['WHATSAPP_PHONE_NUMBER_ID'],
-          ),
-          resendConfigured: Boolean(process.env['RESEND_API_KEY']),
-          mapsConfigured: Boolean(process.env['VITE_GOOGLE_MAPS_API_KEY']),
-        },
+        integrations,
       });
     } catch (error) {
-      console.error('Bootstrap error:', error);
-      res.status(500).json({ error: 'Unable to load store data right now.' });
+      console.error('Bootstrap DB error, serving storefront fallback:', error);
+      res.json({
+        categories: FALLBACK_CATEGORIES,
+        products: FALLBACK_PRODUCTS,
+        promotions: FALLBACK_PROMOTIONS,
+        settings: FALLBACK_SETTINGS,
+        reviews: FALLBACK_REVIEWS,
+        integrations,
+        fallbackMode: true,
+      });
     }
   });
 
@@ -917,7 +967,7 @@ export async function createApp() {
           ? `Create a clean, warm artisanal bakery promotional banner vector graphic in layered SVG format for JDB Bakery and Food Stall (Chocolate Brown #4B1F0F, Golden Yellow #F5B82E, Warm Cream #FFF8EC). Separate distinct background, decorative border, illustration, and text elements into named <g> groups with readable <text> elements. Theme: ${prompt.trim()}`
           : `Create a celebratory custom birthday cake topper and greeting card vector illustration in layered SVG format (Chocolate Brown #4B1F0F, Golden Yellow #F5B82E, Warm Cream #FFF8EC). Organize into clean named <g> layers (background, frame, cake/decoration, headline text, subtitle text). Theme: ${prompt.trim()}`;
 
-      const interaction = await imageBetaAi.interactions.create({
+      const interaction = await getImageBetaAi().interactions.create({
         model: 'gemini-nano-banana-3',
         input: fullPrompt,
         generation_config: {
@@ -1682,6 +1732,13 @@ export async function createApp() {
       });
     }
   }
+
+  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error('Unhandled Express API error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Unexpected server error occurred.' });
+    }
+  });
 
   return app;
 }
